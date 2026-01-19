@@ -30,7 +30,6 @@
 
 #pragma once
 
-#include "core/io/image_loader.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
 
