@@ -553,10 +553,21 @@ func f():
 		// we don't distinguish markdown inline elements and blocks.
 		CHECK_EQ(LSP::marked_documentation("Line1[br]Line2"), "Line1\n\nLine2");
 
-		// These tags (center, color, font) aren't supported in markdown and should be stripped.
+		// These tags (center, font) aren't supported in markdown and should be stripped.
 		CHECK_EQ(LSP::marked_documentation("[center]Centered text[/center]"), "Centered text");
-		CHECK_EQ(LSP::marked_documentation("[color=red]red text[/color]"), "red text");
 		CHECK_EQ(LSP::marked_documentation("[font=Arial]Arial text[/font]"), "Arial text");
+
+		// [color] for incapable clients is stripped
+		CHECK_EQ(LSP::marked_documentation("[color=red]red text[/color]"), "red text");
+
+		// [color] tag for capable clients is converted to span
+		HashSet<String> span_allowed_tags = { "span" };
+		CHECK_EQ(LSP::marked_documentation("[color=red]red text[/color]", span_allowed_tags), "<span style=\"color:red\">red text</span>");
+		CHECK_EQ(LSP::marked_documentation("[color=#ff0000]red text[/color]", span_allowed_tags), "<span style=\"color:#ff0000\">red text</span>");
+		CHECK_EQ(LSP::marked_documentation("[color=red]r[/color] and [color=blue]b[/color]", span_allowed_tags), "<span style=\"color:red\">r</span> and <span style=\"color:blue\">b</span>");
+		CHECK_EQ(LSP::marked_documentation("[color=lobster]invalid color name[/color]", span_allowed_tags), "invalid color name");
+		CHECK_EQ(LSP::marked_documentation("[color=#zzzzzz]invalid color hex[/color]", span_allowed_tags), "invalid color hex");
+		CHECK_EQ(LSP::marked_documentation("[color=#ff0000\"> <script>malicious code</script>]no escaping[/color]", span_allowed_tags), "no escaping");
 
 		// The following tests are for all the link patterns specific to Godot's built-in docs that we render as inline code.
 		CHECK_EQ(LSP::marked_documentation("Class link: [Node2D], [Sprite2D]"), "Class link: `Node2D`, `Sprite2D`");
