@@ -872,7 +872,10 @@ bool FileSystemDock::_update_filtered_items(TreeItem *p_tree_item) {
 	} else {
 		// res:// and favorites are always visible.
 		keep_visible = item == resources_item || item == favorites_item;
-		keep_visible = keep_visible || _matches_all_search_tokens(item->get_text(0));
+
+		const String item_path = item->get_metadata(0);
+		const StringName item_type = item_path.is_empty() ? StringName() : StringName(EditorFileSystem::get_singleton()->get_file_type(item_path));
+		keep_visible = keep_visible || _matches_all_search_tokens(item->get_text(0), item_type);
 	}
 	item->set_visible(keep_visible);
 	return keep_visible;
@@ -989,7 +992,7 @@ void FileSystemDock::_search(EditorFileSystemDirectory *p_path, List<FileInfo> *
 	for (int i = 0; i < p_path->get_file_count(); i++) {
 		String file = p_path->get_file(i);
 
-		if (_matches_all_search_tokens(file)) {
+		if (_matches_all_search_tokens(file, p_path->get_file_type(i))) {
 			FileInfo file_info;
 			file_info.name = file;
 			file_info.type = p_path->get_file_type(i);
@@ -1116,7 +1119,7 @@ void FileSystemDock::_update_file_list(bool p_keep_selection, const Vector<Strin
 					file_info.modified_time = 0;
 				}
 
-				if (searched_tokens.is_empty() || _matches_all_search_tokens(file_info.name)) {
+				if (searched_tokens.is_empty() || _matches_all_search_tokens(file_info.name, file_info.type)) {
 					file_list.push_back(file_info);
 				}
 			}
@@ -2878,13 +2881,19 @@ void FileSystemDock::_search_changed(const String &p_text, const Control *p_from
 	}
 }
 
-bool FileSystemDock::_matches_all_search_tokens(const String &p_text) {
+bool FileSystemDock::_matches_all_search_tokens(const String &p_text, const StringName &p_file_type) {
 	if (searched_tokens.is_empty()) {
 		return false;
 	}
 	const String s = p_text.to_lower();
+	const String type = String(p_file_type).to_lower();
 	for (const String &t : searched_tokens) {
-		if (!s.contains(t)) {
+		if (t.begins_with("type:") || t.begins_with("t:")) {
+			const String class_name = t.get_slice(":", 1);
+			if (class_name.is_empty() || type != class_name) {
+				return false;
+			}
+		} else if (!s.contains(t)) {
 			return false;
 		}
 	}
