@@ -157,7 +157,9 @@ bool GDScriptLanguage::validate(const String &p_script, const String &p_path, Li
 			const GDScriptWarning &warn = E;
 			ScriptLanguage::Warning w;
 			w.start_line = warn.start_line;
+			w.start_column = warn.start_column;
 			w.end_line = warn.end_line;
+			w.end_column = warn.end_column;
 			w.code = (int)warn.code;
 			w.string_code = GDScriptWarning::get_name_from_code(warn.code);
 			w.message = warn.get_message();
