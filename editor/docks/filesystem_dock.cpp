@@ -2889,7 +2889,7 @@ bool FileSystemDock::_matches_all_search_tokens(const String &p_text, const Stri
 	const String type = String(p_file_type).to_lower();
 	for (const String &t : searched_tokens) {
 		if (t.begins_with("type:") || t.begins_with("t:")) {
-			const String class_name = t.get_slice(":", 1);
+			const String class_name = t.get_slicec(':', 1);
 			if (class_name.is_empty() || type != class_name) {
 				return false;
 			}
