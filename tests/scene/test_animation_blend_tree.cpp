@@ -32,7 +32,11 @@
 
 TEST_FORCE_LINK(test_animation_blend_tree)
 
+#include "scene/2d/node_2d.h"
 #include "scene/animation/animation_blend_tree.h"
+#include "scene/animation/animation_player.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
 
 namespace TestAnimationBlendTree {
 
@@ -79,6 +83,245 @@ TEST_CASE("[SceneTree][AnimationBlendTree] Create AnimationBlendTree and add Ani
 
 	connections = blend_tree->get_node_connection_array("output");
 	CHECK_EQ(connections->operator[](0), StringName());
+}
+
+TEST_CASE("[SceneTree][AnimationBlendTree] AnimationTree with a single AnimationNodeAnimation") {
+	// Setup test scene.
+	Node2D *node_2d = memnew(Node2D);
+	node_2d->set_name("Node2D");
+	AnimationTree *animation_tree = memnew(AnimationTree);
+	AnimationPlayer *animation_player = memnew(AnimationPlayer);
+	SceneTree::get_singleton()->get_root()->add_child(node_2d);
+	SceneTree::get_singleton()->get_root()->add_child(animation_player);
+	SceneTree::get_singleton()->get_root()->add_child(animation_tree);
+
+	const StringName test_animation_name = "test_animation";
+
+	// Setup test animation.
+	Ref<Animation> animation;
+	animation.instantiate();
+	Ref<AnimationLibrary> animation_library;
+	animation_library.instantiate();
+	animation_library->add_animation(test_animation_name, animation);
+	animation_player->add_animation_library("", animation_library);
+	int value_track = animation->add_track(Animation::TrackType::TYPE_VALUE);
+	animation->track_set_path(value_track, NodePath("Node2D:position:x"));
+	animation->track_set_interpolation_type(value_track, Animation::INTERPOLATION_LINEAR);
+	// Notable timestamps:
+	// t = 2.0 -> position.x = 0.1
+	// t = 3.0 -> position.x = 0.15
+	// t = 5.0 -> position.x = 0.4
+	// t = 6.0 -> position.x = 0.6
+	animation->set_length(8.0);
+	animation->track_insert_key(value_track, 0.0, 0.0f);
+	animation->track_insert_key(value_track, 4.0, 0.2f);
+	animation->track_insert_key(value_track, 8.0, 1.0f);
+
+	// Setup animation node.
+	Ref<AnimationNodeAnimation> anim_node;
+	anim_node.instantiate();
+	anim_node->set_animation(test_animation_name);
+
+	// Setup animation tree.
+	animation_tree->set_animation_player(animation_tree->get_path_to(animation_player));
+	animation_tree->set_root_animation_node(anim_node);
+	animation_tree->set_active(true);
+	// Skip a frame to reset the animation tree.
+	SceneTree::get_singleton()->process(0.0);
+
+	SUBCASE("Forward playback") {
+		anim_node->set_play_mode(AnimationNodeAnimation::PLAY_MODE_FORWARD);
+
+		SceneTree::get_singleton()->process(2.0);
+		CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+		SceneTree::get_singleton()->process(4.0);
+		CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+		SceneTree::get_singleton()->process(4.0);
+		CHECK(node_2d->get_position().x == doctest::Approx(1.0f)); // t = 8.0
+	}
+
+	SUBCASE("Backward playback") {
+		anim_node->set_play_mode(AnimationNodeAnimation::PLAY_MODE_BACKWARD);
+
+		SceneTree::get_singleton()->process(2.0);
+		CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+		SceneTree::get_singleton()->process(4.0);
+		CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+		SceneTree::get_singleton()->process(4.0);
+		CHECK(node_2d->get_position().x == doctest::Approx(0.0f)); // t = 0.0
+	}
+
+	SUBCASE("Custom Timeline") {
+		anim_node->set_use_custom_timeline(true);
+
+		anim_node->set_stretch_time_scale(false);
+		anim_node->set_start_offset(2.0);
+		anim_node->set_timeline_length(4.0);
+		SUBCASE("Forward playback") {
+			anim_node->set_play_mode(AnimationNodeAnimation::PLAY_MODE_FORWARD);
+			SUBCASE("No looping") {
+				anim_node->set_loop_mode(Animation::LOOP_NONE);
+
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+			}
+			SUBCASE("Linear looping") {
+				anim_node->set_loop_mode(Animation::LOOP_LINEAR);
+
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.2f)); // t = 4.0
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 6.0
+			}
+			SUBCASE("Ping Pong looping") {
+				anim_node->set_loop_mode(Animation::LOOP_PINGPONG);
+
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+			}
+		}
+		SUBCASE("Backward playback") {
+			anim_node->set_play_mode(AnimationNodeAnimation::PLAY_MODE_BACKWARD);
+			SUBCASE("No looping") {
+				anim_node->set_loop_mode(Animation::LOOP_NONE);
+
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+			}
+			SUBCASE("Linear looping") {
+				anim_node->set_loop_mode(Animation::LOOP_LINEAR);
+
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.2f)); // t = 4.0
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+			}
+			SUBCASE("Ping Pong looping") {
+				anim_node->set_loop_mode(Animation::LOOP_PINGPONG);
+
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.15f)); // t = 3.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+			}
+			SUBCASE("With asymmetrical section, no looping") {
+				anim_node->set_start_offset(0.0);
+				anim_node->set_timeline_length(4.0);
+				anim_node->set_loop_mode(Animation::LOOP_NONE);
+
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+				SceneTree::get_singleton()->process(1.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.4f)); // t = 5.0
+				SceneTree::get_singleton()->process(2.0);
+				CHECK(node_2d->get_position().x == doctest::Approx(0.2f)); // t = 4.0
+			}
+		}
+		SUBCASE("Using Stretch Timelime Scale") {
+			anim_node->set_start_offset(2.0);
+			anim_node->set_timeline_length(4.0);
+			// 1. start_offset should be ignored.
+			// 2. timeline_length is exactly half the animation length, so the animation should be played in double speed.
+			anim_node->set_stretch_time_scale(true);
+			SUBCASE("Forward playback") {
+				anim_node->set_play_mode(AnimationNodeAnimation::PLAY_MODE_FORWARD);
+				SUBCASE("No looping") {
+					anim_node->set_loop_mode(Animation::LOOP_NONE);
+
+					SceneTree::get_singleton()->process(1.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(1.0f)); // t = 8.0
+				}
+				SUBCASE("Linear looping") {
+					anim_node->set_loop_mode(Animation::LOOP_LINEAR);
+
+					SceneTree::get_singleton()->process(1.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+				}
+				SUBCASE("Ping Pong looping") {
+					anim_node->set_loop_mode(Animation::LOOP_PINGPONG);
+
+					SceneTree::get_singleton()->process(1.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+				}
+			}
+
+			SUBCASE("Backward playback") {
+				anim_node->set_play_mode(AnimationNodeAnimation::PLAY_MODE_BACKWARD);
+				SUBCASE("No looping") {
+					anim_node->set_loop_mode(Animation::LOOP_NONE);
+
+					SceneTree::get_singleton()->process(1.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.0f)); // t = 0.0
+				}
+				SUBCASE("Linear looping") {
+					anim_node->set_loop_mode(Animation::LOOP_LINEAR);
+
+					SceneTree::get_singleton()->process(1.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+				}
+				SUBCASE("Ping Pong looping") {
+					anim_node->set_loop_mode(Animation::LOOP_PINGPONG);
+
+					SceneTree::get_singleton()->process(1.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.1f)); // t = 2.0
+					SceneTree::get_singleton()->process(2.0);
+					CHECK(node_2d->get_position().x == doctest::Approx(0.6f)); // t = 6.0
+				}
+			}
+		}
+	}
+
+	memdelete(animation_tree);
+	memdelete(animation_player);
+	memdelete(node_2d);
 }
 
 } // namespace TestAnimationBlendTree
