@@ -238,9 +238,11 @@ public:
 	struct ScriptError {
 		String path;
 		/// One-based.
-		int line = -1;
+		int start_line = -1;
+		int start_column = -1;
 		/// One-based.
-		int column = -1;
+		int end_line = -1;
+		int end_column = -1;
 		String message;
 	};
 

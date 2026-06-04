@@ -172,8 +172,10 @@ bool GDScriptLanguage::validate(const String &p_script, const String &p_path, Li
 			for (const GDScriptParser::ParserError &pe : parser.get_errors()) {
 				ScriptLanguage::ScriptError e;
 				e.path = p_path;
-				e.line = pe.start_line;
-				e.column = pe.start_column;
+				e.start_line = pe.start_line;
+				e.start_column = pe.start_column;
+				e.end_line = pe.end_line;
+				e.end_column = pe.end_column;
 				e.message = pe.message;
 				r_errors->push_back(e);
 			}
@@ -183,8 +185,10 @@ bool GDScriptLanguage::validate(const String &p_script, const String &p_path, Li
 				for (const GDScriptParser::ParserError &pe : depended_parser->get_errors()) {
 					ScriptLanguage::ScriptError e;
 					e.path = E.key;
-					e.line = pe.start_line;
-					e.column = pe.start_column;
+					e.start_line = pe.start_line;
+					e.start_column = pe.start_column;
+					e.end_line = pe.end_line;
+					e.end_column = pe.end_column;
 					e.message = pe.message;
 					r_errors->push_back(e);
 				}
