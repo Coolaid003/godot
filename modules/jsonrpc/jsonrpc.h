@@ -37,9 +37,9 @@
 class JSONRPC : public Object {
 	GDCLASS(JSONRPC, Object)
 
+protected:
 	HashMap<String, Callable> methods;
 
-protected:
 	static void _bind_methods();
 
 #ifndef DISABLE_DEPRECATED
