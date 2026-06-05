@@ -887,7 +887,7 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
     int stdout_pipe_fd[2];
 	if(r_pipe)
 	{
-		ERR_FAIL_COND_V(pipe(stdout_pipe_fd)<0,ERR_CANT_OPEN);
+		ERR_FAIL_COND_V(::pipe(stdout_pipe_fd)<0,ERR_CANT_OPEN);
 	}
 	
 	pid_t pid = fork();
@@ -895,26 +895,26 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 
 	if (pid == 0) {
 		// The child process
-		int myid = getpid();
+		int myid = ::getpid();
 		if(r_pipe) {
-			int realerror = dup(STDERR_FILENO);
-			if(close(stdout_pipe_fd[0])<0 && realerror < 0){
-				dprintf(realerror,"PID %i: Unable to close pipe read end in child process will continue anyway",myid);
+			int realerror = ::dup(STDERR_FILENO);
+			if(::close(stdout_pipe_fd[0])<0 && realerror < 0){
+				::dprintf(realerror,"PID %i: Unable to close pipe read end in child process will continue anyway",myid);
 			}
-			if(close(STDIN_FILENO) < 0 && realerror < 0){
-				dprintf(realerror,"PID %i: failed to close stdin",myid);
+			if(::close(STDIN_FILENO) < 0 && realerror < 0){
+				::dprintf(realerror,"PID %i: failed to close stdin",myid);
 			}
-			if(dup2(stdout_pipe_fd[1], STDOUT_FILENO) < 0 && realerror < 0){
-				dprintf(realerror,"PID %i: Failed to Redirect stdout",myid);
+			if(::dup2(stdout_pipe_fd[1], STDOUT_FILENO) < 0 && realerror < 0){
+				::dprintf(realerror,"PID %i: Failed to Redirect stdout",myid);
 			}
 			if(read_stderr){
-				if(dup2(stdout_pipe_fd[1], STDERR_FILENO) < 0 && realerror < 0){
-					dprintf(realerror,"PID %i: Failed to Redirect stderr",myid);
+				if(::dup2(stdout_pipe_fd[1], STDERR_FILENO) < 0 && realerror < 0){
+					::dprintf(realerror,"PID %i: Failed to Redirect stderr",myid);
 				}
 			}
-			close(stdout_pipe_fd[1]);
+			::close(stdout_pipe_fd[1]);
 			if(realerror > 0){
-				close(realerror);
+				::close(realerror);
 			}
 		}
 		Vector<CharString> cs;
@@ -929,24 +929,24 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 		}
 		args.push_back(0);
 
-		execvp(p_path.utf8().get_data(), &args[0]);
+		::execvp(p_path.utf8().get_data(), &args[0]);
 		// The execvp() function only returns if an error occurs.
-		fprintf(stderr, "Could not create child process: %s\n", p_path.utf8().get_data());
-		raise(SIGKILL);
+		::fprintf(stderr, "Could not create child process: %s\n", p_path.utf8().get_data());
+		::raise(SIGKILL);
 	}
 	if(r_pipe){
-		close(stdout_pipe_fd[1]);
-		FILE* f = fdopen(stdout_pipe_fd[0],"r");
+		::close(stdout_pipe_fd[1]);
+		FILE* f = ::fdopen(stdout_pipe_fd[0],"r");
 		if(f == nullptr){
 			String arguments = "";
 			for(int i =0; i < p_arguments.size(); i++){
 				arguments += " " + p_arguments.get(i);
 			}
-			close(stdout_pipe_fd[0]);
+			::close(stdout_pipe_fd[0]);
 			ERR_FAIL_V_MSG(ERR_CANT_OPEN,"Failed to open parent pipe when executing  executing"+p_path+arguments);
 		}
 		char buf[65535];
-		while (fgets(buf, 65535, f)) {
+		while (::fgets(buf, 65535, f)) {
 			if (p_pipe_mutex) {
 				p_pipe_mutex->lock();
 			}
@@ -960,7 +960,7 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 				p_pipe_mutex->unlock();
 			}
 		}
-		fclose(f);
+		::fclose(f);
 	}
 	int status = 0;
 	const int result = _wait_for_pid_completion(pid, &status, 0);
