@@ -39,6 +39,11 @@ class MovieWriterPNGWAV : public MovieWriter {
 		MAX_TRAILING_ZEROS = 8 // more than 10 days at 60fps, no hard drive can put up with this anyway :)
 	};
 
+	enum ImageFormat {
+		PNG = 0,
+		QOI = 1,
+	};
+
 	uint32_t mix_rate = 48000;
 	AudioServer::SpeakerMode speaker_mode = AudioServer::SPEAKER_MODE_STEREO;
 	String base_path;
@@ -49,8 +54,10 @@ class MovieWriterPNGWAV : public MovieWriter {
 
 	Ref<FileAccess> f_wav;
 	uint32_t wav_data_size_pos = 0;
+	ImageFormat image_format = PNG;
 
 	String zeros_str(uint32_t p_index);
+	String file_suffix();
 
 protected:
 	virtual uint32_t get_audio_mix_rate() const override;
