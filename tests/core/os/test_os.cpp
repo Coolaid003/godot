@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#include "core/io/resource_uid.h"
 #include "tests/test_macros.h"
 
 TEST_FORCE_LINK(test_os)
@@ -200,4 +201,40 @@ TEST_CASE("[OS] Execute") {
 #endif
 }
 
+TEST_CASE("[OS] Execute With Output Pipe") {
+#ifdef WINDOWS_ENABLED
+	List<String> arguments;
+	arguments.push_back("/C");
+	arguments.push_back("echo Hello World");
+	String result;
+	int exit_code;
+	const Error err = OS::get_singleton()->execute("cmd", arguments, &result, &exit_code);
+	CHECK_MESSAGE(
+			err == OK,
+			"(Running the command `cmd /C echo Hello World` returns the expected Godot error code (OK).");
+	CHECK_MESSAGE(
+			exit_code == 0,
+			"Running the command `cmd /C echo Hello World` returns a zero (successful) exit code.");
+	CHECK_MESSAGE(
+			result == "Hello World\r\n",
+			"Running the command `cmd /C echo Hello World` outputs \"Hello World\"");
+
+#else
+	List<String> arguments;
+	arguments.push_back("-c");
+	arguments.push_back("printf \"Hello World\"");
+	String result;
+	int exit_code;
+	const Error err = OS::get_singleton()->execute("sh", arguments, &result, &exit_code);
+	CHECK_MESSAGE(
+			err == OK,
+			"(Running the command `sh -c \"printf \\\"Hello World\\\"\"` returns the expected Godot error code (OK).");
+	CHECK_MESSAGE(
+			exit_code == 0,
+			"Running the command `sh -c \"printf \\\"Hello World\\\"\"` returns a zero (successful) exit code.");
+	CHECK_MESSAGE(
+			result == "Hello World",
+			"Running the command `sh -c \"printf \\\"Hello World\\\"\"` outputs \"Hello World\"");
+#endif
+}
 } // namespace TestOS
