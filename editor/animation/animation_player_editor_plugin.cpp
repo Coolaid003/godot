@@ -1730,21 +1730,23 @@ void AnimationPlayerEditor::_allocate_onion_layers() {
 	onion.captures.resize(captures);
 	onion.captures_valid.resize(captures);
 
+	RS *rs_singleton = RS::get_singleton();
+
 	for (int i = 0; i < captures; i++) {
 		bool is_present = onion.differences_only && i == captures - 1;
 
 		// Each capture is a viewport with a canvas item attached that renders a full-size rect with the contents of the main viewport.
-		onion.captures[i] = RS::get_singleton()->viewport_create();
+		onion.captures[i] = rs_singleton->viewport_create();
 
-		RS::get_singleton()->viewport_set_size(onion.captures[i], capture_size.width, capture_size.height);
-		RS::get_singleton()->viewport_set_update_mode(onion.captures[i], RSE::VIEWPORT_UPDATE_ALWAYS);
-		RS::get_singleton()->viewport_set_transparent_background(onion.captures[i], !is_present);
-		RS::get_singleton()->viewport_attach_canvas(onion.captures[i], onion.capture.canvas);
+		rs_singleton->viewport_set_size(onion.captures[i], capture_size.width, capture_size.height);
+		rs_singleton->viewport_set_update_mode(onion.captures[i], RSE::VIEWPORT_UPDATE_ALWAYS);
+		rs_singleton->viewport_set_transparent_background(onion.captures[i], !is_present);
+		rs_singleton->viewport_attach_canvas(onion.captures[i], onion.capture.canvas);
 	}
 
 	// Reset the capture canvas item to the current root viewport texture (defensive).
-	RS::get_singleton()->canvas_item_clear(onion.capture.canvas_item);
-	RS::get_singleton()->canvas_item_add_texture_rect(onion.capture.canvas_item, Rect2(Point2(), Point2(capture_size.x, -capture_size.y)), get_tree()->get_root()->get_texture()->get_rid());
+	rs_singleton->canvas_item_clear(onion.capture.canvas_item);
+	rs_singleton->canvas_item_add_texture_rect(onion.capture.canvas_item, Rect2(Point2(), Point2(capture_size.x, -capture_size.y)), get_tree()->get_root()->get_texture()->get_rid());
 
 	onion.capture_size = capture_size;
 }
@@ -1834,21 +1836,23 @@ void AnimationPlayerEditor::_prepare_onion_layers_2_prolog() {
 		CanvasItemEditor::get_singleton()->set_state(new_state);
 	}
 
+	RS *rs_singleton = RS::get_singleton();
+
 	// Tweak the root viewport to ensure it's rendered before our target.
 	RID root_vp = get_tree()->get_root()->get_viewport_rid();
 	onion.temp.screen_rect = Rect2(Vector2(), DisplayServer::get_singleton()->window_get_size(DisplayServerEnums::MAIN_WINDOW_ID));
-	RS::get_singleton()->viewport_attach_to_screen(root_vp, Rect2(), DisplayServerEnums::INVALID_WINDOW_ID);
-	RS::get_singleton()->viewport_set_update_mode(root_vp, RSE::VIEWPORT_UPDATE_ALWAYS);
+	rs_singleton->viewport_attach_to_screen(root_vp, Rect2(), DisplayServerEnums::INVALID_WINDOW_ID);
+	rs_singleton->viewport_set_update_mode(root_vp, RSE::VIEWPORT_UPDATE_ALWAYS);
 
 	RID present_rid;
 	if (onion.differences_only) {
 		// Capture present scene as it is.
-		RS::get_singleton()->canvas_item_set_material(onion.capture.canvas_item, RID());
+		rs_singleton->canvas_item_set_material(onion.capture.canvas_item, RID());
 		present_rid = onion.captures[onion.captures.size() - 1];
-		RS::get_singleton()->viewport_set_active(present_rid, true);
-		RS::get_singleton()->viewport_set_parent_viewport(root_vp, present_rid);
-		RS::get_singleton()->draw(false);
-		RS::get_singleton()->viewport_set_active(present_rid, false);
+		rs_singleton->viewport_set_active(present_rid, true);
+		rs_singleton->viewport_set_parent_viewport(root_vp, present_rid);
+		rs_singleton->draw(false);
+		rs_singleton->viewport_set_active(present_rid, false);
 	}
 
 	// Backup current animation state.
@@ -1857,7 +1861,7 @@ void AnimationPlayerEditor::_prepare_onion_layers_2_prolog() {
 
 	// Render every past/future step with the capture shader.
 
-	RS::get_singleton()->canvas_item_set_material(onion.capture.canvas_item, onion.capture.material->get_rid());
+	rs_singleton->canvas_item_set_material(onion.capture.canvas_item, onion.capture.material->get_rid());
 	onion.capture.material->set_shader_parameter("bkg_color", GLOBAL_GET("rendering/environment/defaults/default_clear_color"));
 	onion.capture.material->set_shader_parameter("differences_only", onion.differences_only);
 	onion.capture.material->set_shader_parameter("present", onion.differences_only ? RS::get_singleton()->viewport_get_texture(present_rid) : RID());
@@ -1906,10 +1910,11 @@ void AnimationPlayerEditor::_prepare_onion_layers_2_step_capture(int p_step_offs
 	DEV_ASSERT(onion.captures_valid[p_capture_idx]);
 
 	RID root_vp = get_tree()->get_root()->get_viewport_rid();
-	RS::get_singleton()->viewport_set_active(onion.captures[p_capture_idx], true);
-	RS::get_singleton()->viewport_set_parent_viewport(root_vp, onion.captures[p_capture_idx]);
-	RS::get_singleton()->draw(false);
-	RS::get_singleton()->viewport_set_active(onion.captures[p_capture_idx], false);
+	RS *rs_singleton = RS::get_singleton();
+	rs_singleton->viewport_set_active(onion.captures[p_capture_idx], true);
+	rs_singleton->viewport_set_parent_viewport(root_vp, onion.captures[p_capture_idx]);
+	rs_singleton->draw(false);
+	rs_singleton->viewport_set_active(onion.captures[p_capture_idx], false);
 
 	int last_step_offset = onion.future ? onion.steps : 0;
 	if (p_step_offset < last_step_offset) {
@@ -1922,9 +1927,10 @@ void AnimationPlayerEditor::_prepare_onion_layers_2_step_capture(int p_step_offs
 void AnimationPlayerEditor::_prepare_onion_layers_2_epilog() {
 	// Restore root viewport.
 	RID root_vp = get_tree()->get_root()->get_viewport_rid();
-	RS::get_singleton()->viewport_set_parent_viewport(root_vp, RID());
-	RS::get_singleton()->viewport_attach_to_screen(root_vp, onion.temp.screen_rect, DisplayServerEnums::MAIN_WINDOW_ID);
-	RS::get_singleton()->viewport_set_update_mode(root_vp, RSE::VIEWPORT_UPDATE_WHEN_VISIBLE);
+	RS *rs_singleton = RS::get_singleton();
+	rs_singleton->viewport_set_parent_viewport(root_vp, RID());
+	rs_singleton->viewport_attach_to_screen(root_vp, onion.temp.screen_rect, DisplayServerEnums::MAIN_WINDOW_ID);
+	rs_singleton->viewport_set_update_mode(root_vp, RSE::VIEWPORT_UPDATE_WHEN_VISIBLE);
 
 	// Restore animation state.
 	// Here we're combine the power of seeking back to the original position and
