@@ -621,4 +621,57 @@ Error NetSocketWinSock::leave_multicast_group(const IPAddress &p_multi_address, 
 	return _change_multicast_group(p_multi_address, p_if_name, false);
 }
 
+Error NetSocketWinSock::set_multicast_send_interface(const String &p_if_name) {
+	ERR_FAIL_COND_V(!is_open(), ERR_UNCONFIGURED);
+
+	HashMap<String, IP::Interface_Info> if_info_list;
+	IP::get_singleton()->get_local_interfaces(&if_info_list);
+
+	const IP::Interface_Info *match = nullptr;
+	for (const KeyValue<String, IP::Interface_Info> &E : if_info_list) {
+		if (E.value.name == p_if_name) {
+			match = &E.value;
+			break;
+		}
+	}
+	ERR_FAIL_NULL_V_MSG(match, ERR_INVALID_PARAMETER, "Interface not found: " + p_if_name);
+	int if_index = match->index.to_int();
+
+	Error err_ipv4 = OK;
+	Error err_ipv6 = OK;
+
+	if ((_ip_type == IP::TYPE_IPV6) || (_ip_type == IP::TYPE_ANY)) {
+		if (setsockopt(_sock, IPPROTO_IPV6, IPV6_MULTICAST_IF, (char *)&if_index, sizeof(if_index)) != 0) {
+			WARN_PRINT("Unable to set IPV6_MULTICAST_IF option.");
+			err_ipv6 = FAILED;
+		}
+	}
+
+	if ((_ip_type == IP::TYPE_IPV4) || (_ip_type == IP::TYPE_ANY)) {
+		IPAddress ipv4;
+		for (const IPAddress &ip : match->ip_addresses) {
+			if (ip.is_ipv4()) {
+				ipv4 = ip;
+				break;
+			}
+		}
+		if (ipv4.is_valid()) {
+			DWORD addr; // DWORD is 4 bytes
+			memcpy(&addr, ipv4.get_ipv4(), sizeof(addr));
+			if (setsockopt(_sock, IPPROTO_IP, IP_MULTICAST_IF, (char *)&addr, sizeof(addr)) != 0) {
+				WARN_PRINT("Unable to set IP_MULTICAST_IF option.");
+				err_ipv4 = FAILED;
+			}
+		} else {
+			WARN_PRINT("Unable to find the corresponding IPv4 address for interface: " + p_if_name);
+			err_ipv4 = ERR_CANT_RESOLVE;
+		}
+	}
+
+	if (err_ipv4 != OK) {
+		return err_ipv4;
+	}
+	return err_ipv6;
+}
+
 #endif // WINDOWS_ENABLED
