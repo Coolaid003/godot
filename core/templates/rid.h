@@ -34,6 +34,7 @@
 #include "core/typedefs.h"
 
 class RID_AllocBase;
+class String;
 
 class RID {
 	friend class RID_AllocBase;
@@ -71,6 +72,8 @@ public:
 	_ALWAYS_INLINE_ uint64_t get_id() const { return _id; }
 
 	uint32_t hash() const { return HashMapHasherDefault::hash(_id); }
+
+	explicit operator String() const;
 };
 
 template <>
