@@ -359,7 +359,7 @@ void AnimationPlayer::_blend_post_process() {
 					emit_signal(SceneStringName(animation_changed), old, new_name);
 				}
 			} else {
-				_clear_caches();
+				_clear_caches(false);
 				playing = false;
 				_set_process(false);
 				if (end_notify) {
@@ -809,7 +809,7 @@ void AnimationPlayer::_animation_changed(const StringName &p_name) {
 }
 
 void AnimationPlayer::_stop_internal(bool p_reset, bool p_keep_state) {
-	_clear_caches();
+	_clear_caches(false);
 	Playback &c = playback;
 	double start = c.current.is_enabled ? playback.current.get_start_time() : 0;
 	if (p_reset) {
