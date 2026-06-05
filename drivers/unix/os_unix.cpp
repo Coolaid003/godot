@@ -896,13 +896,13 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 	if (pid == 0) {
 		// The child process
 		int myid = ::getpid();
+		int realerror = ::dup(STDERR_FILENO);
+		if(::close(STDIN_FILENO) < 0 && realerror < 0){
+				::dprintf(realerror,"PID %i: failed to close stdin",myid);
+		}
 		if(r_pipe) {
-			int realerror = ::dup(STDERR_FILENO);
 			if(::close(stdout_pipe_fd[0])<0 && realerror < 0){
 				::dprintf(realerror,"PID %i: Unable to close pipe read end in child process will continue anyway",myid);
-			}
-			if(::close(STDIN_FILENO) < 0 && realerror < 0){
-				::dprintf(realerror,"PID %i: failed to close stdin",myid);
 			}
 			if(::dup2(stdout_pipe_fd[1], STDOUT_FILENO) < 0 && realerror < 0){
 				::dprintf(realerror,"PID %i: Failed to Redirect stdout",myid);
@@ -913,9 +913,9 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 				}
 			}
 			::close(stdout_pipe_fd[1]);
-			if(realerror > 0){
-				::close(realerror);
-			}
+			::closefrom(STDERR_FILENO + 1);
+		}else {
+			::closefrom(0);
 		}
 		Vector<CharString> cs;
 		cs.push_back(p_path.utf8());
