@@ -884,47 +884,39 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 	// Actual virtual call goes to OS_Web.
 	ERR_FAIL_V(ERR_BUG);
 #else
-	if (r_pipe) {
-		String command = "\"" + p_path + "\"";
-		for (const String &arg : p_arguments) {
-			command += String(" \"") + arg + "\"";
-		}
-		if (read_stderr) {
-			command += " 2>&1"; // Include stderr
-		} else {
-			command += " 2>/dev/null"; // Silence stderr
-		}
-
-		FILE *f = popen(command.utf8().get_data(), "r");
-		ERR_FAIL_NULL_V_MSG(f, ERR_CANT_OPEN, "Cannot create pipe from command: " + command + ".");
-		char buf[65535];
-		while (fgets(buf, 65535, f)) {
-			if (p_pipe_mutex) {
-				p_pipe_mutex->lock();
-			}
-			String pipe_out;
-			if (pipe_out.append_utf8(buf) == OK) {
-				(*r_pipe) += pipe_out;
-			} else {
-				(*r_pipe) += String(buf); // If not valid UTF-8 try decode as Latin-1
-			}
-			if (p_pipe_mutex) {
-				p_pipe_mutex->unlock();
-			}
-		}
-		int rv = pclose(f);
-
-		if (r_exitcode) {
-			*r_exitcode = WEXITSTATUS(rv);
-		}
-		return OK;
+    int stdout_pipe_fd[2];
+	if(r_pipe)
+	{
+		ERR_FAIL_COND_V(pipe(stdout_pipe_fd)<0,ERR_CANT_OPEN);
 	}
-
+	
 	pid_t pid = fork();
 	ERR_FAIL_COND_V(pid < 0, ERR_CANT_FORK);
 
 	if (pid == 0) {
 		// The child process
+		int myid = getpid();
+		if(r_pipe) {
+			int realerror = dup(STDERR_FILENO);
+			if(close(stdout_pipe_fd[0])<0 && realerror < 0){
+				dprintf(realerror,"PID %i: Unable to close pipe read end in child process will continue anyway",myid);
+			}
+			if(close(STDIN_FILENO) < 0 && realerror < 0){
+				dprintf(realerror,"PID %i: failed to close stdin",myid);
+			}
+			if(dup2(stdout_pipe_fd[1], STDOUT_FILENO) < 0 && realerror < 0){
+				dprintf(realerror,"PID %i: Failed to Redirect stdout",myid);
+			}
+			if(read_stderr){
+				if(dup2(stdout_pipe_fd[1], STDERR_FILENO) < 0 && realerror < 0){
+					dprintf(realerror,"PID %i: Failed to Redirect stderr",myid);
+				}
+			}
+			close(stdout_pipe_fd[1]);
+			if(realerror > 0){
+				close(realerror);
+			}
+		}
 		Vector<CharString> cs;
 		cs.push_back(p_path.utf8());
 		for (const String &arg : p_arguments) {
@@ -942,7 +934,34 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 		fprintf(stderr, "Could not create child process: %s\n", p_path.utf8().get_data());
 		raise(SIGKILL);
 	}
-
+	if(r_pipe){
+		close(stdout_pipe_fd[1]);
+		FILE* f = fdopen(stdout_pipe_fd[0],"r");
+		if(f == nullptr){
+			String arguments = "";
+			for(int i =0; i < p_arguments.size(); i++){
+				arguments += " " + p_arguments.get(i);
+			}
+			close(stdout_pipe_fd[0]);
+			ERR_FAIL_V_MSG(ERR_CANT_OPEN,"Failed to open parent pipe when executing  executing"+p_path+arguments);
+		}
+		char buf[65535];
+		while (fgets(buf, 65535, f)) {
+			if (p_pipe_mutex) {
+				p_pipe_mutex->lock();
+			}
+			String pipe_out;
+			if (pipe_out.append_utf8(buf) == OK) {
+				(*r_pipe) += pipe_out;
+			} else {
+				(*r_pipe) += String(buf); // If not valid UTF-8 try decode as Latin-1
+			}
+			if (p_pipe_mutex) {
+				p_pipe_mutex->unlock();
+			}
+		}
+		fclose(f);
+	}
 	int status = 0;
 	const int result = _wait_for_pid_completion(pid, &status, 0);
 	if (r_exitcode) {
