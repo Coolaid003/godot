@@ -897,10 +897,17 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 	if (pid == 0) {
 		// The child process
 		int myid = ::getpid();
-		int realerror = ::dup(STDERR_FILENO);
+		#if defined (__APPLE__)
+		int result = ::dup2(STDERR_FILENO,3);
+		if(result != -1) {
+			::fcntl(3,F_SETFD,O_CLOEXEC);
+		}
+		#else
+		int result = ::dup3(STDERR_FILENO,3,O_CLOEXEC);
+		#endif
 		auto TryLog = [&](const char* message){
-			if(realerror >= 0){
-				::dprintf(realerror, "PID %i: %s: %s",myid,message,strerror(errno));
+			if(result != -1){
+				::dprintf(3, "PID %i: %s: %s\n",myid,message,strerror(errno));
 			}
 		};
 		if(::close(STDIN_FILENO) < 0){
@@ -954,7 +961,7 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 
 		::execvp(p_path.utf8().get_data(), &args[0]);
 		// The execvp() function only returns if an error occurs.
-		::fprintf(stderr, "Could not create child process: %s\n", p_path.utf8().get_data());
+		::dprintf(3, "Could not create child process: %s\n", p_path.utf8().get_data());
 		::raise(SIGKILL);
 	}
 	if(r_pipe){
