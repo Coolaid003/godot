@@ -29,6 +29,7 @@
 /**************************************************************************/
 
 #include "os_unix.h"
+#include <cstring>
 
 #ifdef UNIX_ENABLED
 
@@ -70,7 +71,7 @@
 #if defined(__NetBSD__)
 #include <uvm/uvm_extern.h>
 #endif
-
+#include <fcntl.h>
 #include <dlfcn.h>
 #include <poll.h>
 #include <sys/resource.h>
@@ -897,26 +898,48 @@ Error OS_Unix::execute(const String &p_path, const List<String> &p_arguments, St
 		// The child process
 		int myid = ::getpid();
 		int realerror = ::dup(STDERR_FILENO);
-		if(::close(STDIN_FILENO) < 0 && realerror < 0){
-				::dprintf(realerror,"PID %i: failed to close stdin",myid);
+		auto TryLog = [&](const char* message){
+			if(realerror >= 0){
+				::dprintf(realerror, "PID %i: %s: %s",myid,message,strerror(errno));
+			}
+		};
+		if(::close(STDIN_FILENO) < 0){
+				TryLog("failed to close stdin");
 		}
 		if(r_pipe) {
-			if(::close(stdout_pipe_fd[0])<0 && realerror < 0){
-				::dprintf(realerror,"PID %i: Unable to close pipe read end in child process will continue anyway",myid);
+			if(::close(stdout_pipe_fd[0]) < 0){
+				TryLog("Unable to close pipe read end in child process will continue anyway");
 			}
-			if(::dup2(stdout_pipe_fd[1], STDOUT_FILENO) < 0 && realerror < 0){
-				::dprintf(realerror,"PID %i: Failed to Redirect stdout",myid);
+			if(::dup2(stdout_pipe_fd[1], STDOUT_FILENO) < 0){
+				TryLog("Failed to Redirect stdout");
 			}
 			if(read_stderr){
-				if(::dup2(stdout_pipe_fd[1], STDERR_FILENO) < 0 && realerror < 0){
-					::dprintf(realerror,"PID %i: Failed to Redirect stderr",myid);
+				if(::dup2(stdout_pipe_fd[1], STDERR_FILENO) < 0){
+					TryLog("Failed to Redirect stderr");
 				}
 			}
 			::close(stdout_pipe_fd[1]);
-			::closefrom(STDERR_FILENO + 1);
-		}else {
-			::closefrom(0);
+			
+		}else{
+			int nullfd = open("/dev/null",O_RDWR);
+			if(nullfd < 0){
+				TryLog("Failed to open /dev/null and discard stderr");
+			}else{
+				if(::dup2(nullfd,STDOUT_FILENO) < 0)
+				{
+					TryLog("Failed to Redirect stdout to null");
+				}
+				if(::dup2(nullfd,STDERR_FILENO) < 0)
+				{
+					TryLog("Failed to Redirect stderr to null");
+				}
+				if(::dup2(nullfd,STDIN_FILENO) < 0)
+				{
+					TryLog("Failed to Redirect stdin to null");
+				}
+			}
 		}
+		::closefrom(STDERR_FILENO + 2);
 		Vector<CharString> cs;
 		cs.push_back(p_path.utf8());
 		for (const String &arg : p_arguments) {
